@@ -1,0 +1,3 @@
+- [x] Set up the Kos Martinos OS base UI shell layout (top bar, left sidebar, main workspace panel) using Next.js App Router structure.
+- [x] Define initial design tokens in Tailwind (colors, spacing, radius, typography) to establish a consistent OS-like visual system.
+- [x] Build static skeleton components with dummy JSON data for core surfaces (app dock, widget cards, and placeholder windows) without functional logic.

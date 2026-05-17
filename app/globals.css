@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --surface: #ffffff;
+  --sidebar: #f1f5f9;
+  --border: #cbd5e1;
+  --primary-100: #dbeafe;
+  --primary-600: #2563eb;
+  --primary-700: #1d4ed8;
+  --shell-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+  --radius-panel: 1rem;
+  --sidebar-width: 16rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-sidebar: var(--sidebar);
+  --color-border: var(--border);
+  --color-primary-100: var(--primary-100);
+  --color-primary-600: var(--primary-600);
+  --color-primary-700: var(--primary-700);
+  --shadow-shell: var(--shell-shadow);
+  --radius-panel: var(--radius-panel);
+  --spacing-sidebar: var(--sidebar-width);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  @apply bg-background text-foreground font-sans;
+}
