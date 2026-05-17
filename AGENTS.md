@@ -270,6 +270,48 @@ kamar.nama_penyewa
 gedung.nama
 ```
 
+
+## Database Semantics
+
+One `tagihan_listrik` row represents one room's electricity payment status for one month and one year.
+
+It is not:
+
+```txt
+a payment transaction history table
+a payment gateway table
+a separate monthly table
+a WhatsApp message log
+```
+
+The intended query shape for Bulanan Listrik is:
+
+```txt
+tagihan_listrik
+  filter by selected bulan and tahun
+  join kamar through tagihan_listrik.kamar_id = kamar.id
+  join gedung through kamar.gedung_id = gedung.id
+```
+
+Expected current data shape:
+
+```txt
+18 rooms x 12 months x 5 years = 1080 tagihan_listrik rows
+```
+
+This is expected, not suspicious, when rows exist for 2026 through 2030.
+
+Rows are generated outside the dashboard. The dashboard must not generate missing `tagihan_listrik` rows on page load.
+
+If rows are missing for a selected month/year, show a clear empty state or explain that the Supabase rows need to be prepared manually/admin-side.
+
+Known database hygiene note:
+
+```txt
+Supabase may contain duplicate unique indexes on tagihan_listrik(kamar_id, bulan, tahun).
+Do not add another duplicate index.
+If cleanup is requested, keep one uniqueness rule and drop only the duplicate after explicit approval.
+```
 ## Electricity Period Rule
 
 Electricity payment is monthly. The payment period is always:
@@ -296,7 +338,7 @@ or:
 Belum ada data yang ditampilkan karena periode belum berjalan
 ```
 
-Do not count future period rows as `Belum Bayar` or `Telat Bayar` until that period actually starts.
+Fetch and show existing rows for the selected month/year even if the period is in the future. Do not count future period rows as `Belum Bayar` or `Telat Bayar` until that period actually starts.
 
 ## Electricity Display Logic
 
@@ -540,5 +582,7 @@ what was intentionally not changed
 checks/tests run
 manual verification still needed
 ```
+
+
 
 

@@ -98,16 +98,14 @@ export default async function ListrikPage({
   const supabase = getSupabaseAdminClient();
   const { bulan, tahun } = ambilPeriodeDipilih(await searchParams);
   const belumBerjalan = periodeBelumBerjalan(bulan, tahun);
-  const { data, error } = belumBerjalan
-    ? { data: [], error: null }
-    : await supabase
-        .from("tagihan_listrik")
-        .select(
-          "id, bulan, tahun, status_bayar, metode_bayar, tanggal_bayar, kamar:kamar_id(nomor_kamar, nama_penyewa, gedung:gedung_id(nama))",
-        )
-        .eq("bulan", bulan)
-        .eq("tahun", tahun)
-        .order("status_bayar", { ascending: true });
+  const { data, error } = await supabase
+    .from("tagihan_listrik")
+    .select(
+      "id, bulan, tahun, status_bayar, metode_bayar, tanggal_bayar, kamar:kamar_id(nomor_kamar, nama_penyewa, gedung:gedung_id(nama))",
+    )
+    .eq("bulan", bulan)
+    .eq("tahun", tahun)
+    .order("status_bayar", { ascending: true });
 
   const tagihan: TagihanListrik[] = ((data ?? []) as TagihanListrikRow[]).map(
     (item) => {

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import {
   AlertCircle,
@@ -69,7 +69,18 @@ function setelahBatasBayar(tanggal: Date, bulan: number, tahun: number) {
   return tanggal.getTime() > batasBayar(bulan, tahun).getTime();
 }
 
-function statusTampilan(item: TagihanListrik, tanggalHariIni: string) {
+function statusTampilan(
+  item: TagihanListrik,
+  tanggalHariIni: string,
+  periodeBelumBerjalan = false,
+) {
+  if (periodeBelumBerjalan) {
+    return {
+      label: "Periode belum berjalan",
+      warna: "bg-blue-100 text-blue-700",
+      icon: CalendarDays,
+    };
+  }
   const hariIni = parseTanggalLokal(tanggalHariIni) ?? new Date();
 
   if (item.statusBayar === "Belum Bayar") {
@@ -181,7 +192,7 @@ export function ListrikClient({
 
         {periodeBelumBerjalan ? (
           <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
-            Periode belum berjalan. Data tagihan untuk periode ini belum dihitung sebagai aktif, belum bayar, atau telat bayar.
+            Periode belum berjalan. Data tagihan yang sudah ada tetap ditampilkan, tetapi belum dihitung sebagai aktif, belum bayar, atau telat bayar.
           </div>
         ) : null}
 
@@ -281,17 +292,21 @@ export function ListrikClient({
         </section>
 
         <section className="space-y-3">
-          {periodeBelumBerjalan ? (
-            <div className="rounded-lg border border-dashed border-blue-300 bg-blue-50 p-6 text-center text-sm text-blue-700">
-              Belum ada data yang ditampilkan karena periode belum berjalan.
-            </div>
-          ) : tagihanPerGedung.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500">
-              Belum ada data tagihan listrik untuk periode ini.
+          {tagihanPerGedung.length === 0 ? (
+            <div
+              className={`rounded-lg border border-dashed p-6 text-center text-sm ${
+                periodeBelumBerjalan
+                  ? "border-blue-300 bg-blue-50 text-blue-700"
+                  : "border-slate-300 bg-slate-50 text-slate-500"
+              }`}
+            >
+              {periodeBelumBerjalan
+                ? "Belum ada data tagihan listrik untuk periode ini, tetapi periode belum berjalan."
+                : "Belum ada data tagihan listrik untuk periode ini."}
             </div>
           ) : null}
 
-          {!periodeBelumBerjalan && tagihanPerGedung.map((gedung) => {
+          {tagihanPerGedung.map((gedung) => {
             const terbuka = gedungTerbukaFinal === gedung.namaGedung;
             const lunas = gedung.data.filter((item) => item.statusBayar === "Lunas").length;
 
@@ -340,7 +355,11 @@ export function ListrikClient({
                         </thead>
                         <tbody>
                           {gedung.data.map((item) => {
-                            const status = statusTampilan(item, tanggalHariIni);
+                            const status = statusTampilan(
+                              item,
+                              tanggalHariIni,
+                              periodeBelumBerjalan,
+                            );
                             const IconStatus = status.icon;
 
                             return (
@@ -381,3 +400,5 @@ export function ListrikClient({
     </div>
   );
 }
+
+
