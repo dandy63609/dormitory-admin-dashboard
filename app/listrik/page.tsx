@@ -1,4 +1,5 @@
-﻿import { ListrikClient, type TagihanListrik } from "@/components/listrik-client";
+import { ListrikClient, type TagihanListrik } from "@/components/listrik-client";
+import { buildElectricityRows } from "@/lib/electricity-billing.mjs";
 import { requireAdminSession } from "@/lib/admin-auth";
 import { getSupabaseAdminClient } from "@/lib/supabase-admin";
 
@@ -8,43 +9,27 @@ type StatusBayar = "Lunas" | "Belum Bayar";
 
 type TagihanListrikRow = {
   id: number;
+  kamar_id: number;
   bulan: number;
   tahun: number;
   status_bayar: StatusBayar;
   metode_bayar: string | null;
   tanggal_bayar: string | null;
-  kamar:
+};
+
+type KamarRow = {
+  id: number;
+  nomor_kamar: string;
+  nama_penyewa: string | null;
+  gedung:
     | {
-        nomor_kamar: string;
-        nama_penyewa: string | null;
-        gedung:
-          | {
-              nama: string;
-            }
-          | {
-              nama: string;
-            }[]
-          | null;
+        nama: string;
       }
     | {
-        nomor_kamar: string;
-        nama_penyewa: string | null;
-        gedung:
-          | {
-              nama: string;
-            }
-          | {
-              nama: string;
-            }[]
-          | null;
+        nama: string;
       }[]
     | null;
 };
-
-function ambilRelasi<T>(item: T | T[] | null) {
-  if (Array.isArray(item)) return item[0] ?? null;
-  return item;
-}
 
 function periodeSekarang() {
   const tanggal = new Date();
@@ -84,10 +69,6 @@ function formatTanggalHariIni() {
   return `${tahun}-${bulan}-${hari}`;
 }
 
-function periodeBelumBerjalan(bulan: number, tahun: number) {
-  const sekarang = periodeSekarang();
-  return tahun > sekarang.tahun || (tahun === sekarang.tahun && bulan > sekarang.bulan);
-}
 
 export default async function ListrikPage({
   searchParams,
@@ -97,34 +78,31 @@ export default async function ListrikPage({
   await requireAdminSession();
   const supabase = getSupabaseAdminClient();
   const { bulan, tahun } = ambilPeriodeDipilih(await searchParams);
-  const belumBerjalan = periodeBelumBerjalan(bulan, tahun);
-  const { data, error } = await supabase
-    .from("tagihan_listrik")
-    .select(
-      "id, bulan, tahun, status_bayar, metode_bayar, tanggal_bayar, kamar:kamar_id(nomor_kamar, nama_penyewa, gedung:gedung_id(nama))",
-    )
-    .eq("bulan", bulan)
-    .eq("tahun", tahun)
-    .order("status_bayar", { ascending: true });
+  const [kamarResult, tagihanResult] = await Promise.all([
+    supabase
+      .from("kamar")
+      .select("id, nomor_kamar, nama_penyewa, gedung:gedung_id(nama)")
+      .eq("status_kamar", "Terisi")
+      .order("nomor_kamar", { ascending: true }),
+    supabase
+      .from("tagihan_listrik")
+      .select("id, kamar_id, bulan, tahun, status_bayar, metode_bayar, tanggal_bayar")
+      .eq("bulan", bulan)
+      .eq("tahun", tahun)
+      .eq("status_bayar", "Lunas"),
+  ]);
 
-  const tagihan: TagihanListrik[] = ((data ?? []) as TagihanListrikRow[]).map(
-    (item) => {
-      const kamar = ambilRelasi(item.kamar);
-      const gedung = ambilRelasi(kamar?.gedung ?? null);
+  const tagihan: TagihanListrik[] = buildElectricityRows({
+    rooms: (kamarResult.data ?? []) as KamarRow[],
+    paidBills: (tagihanResult.data ?? []) as TagihanListrikRow[],
+    bulan,
+    tahun,
+  });
 
-      return {
-        id: item.id,
-        bulan: item.bulan,
-        tahun: item.tahun,
-        statusBayar: item.status_bayar,
-        metodeBayar: item.metode_bayar ?? "-",
-        tanggalBayar: item.tanggal_bayar,
-        nomorKamar: kamar?.nomor_kamar ?? "-",
-        namaPenyewa: kamar?.nama_penyewa ?? "-",
-        namaGedung: gedung?.nama ?? "Tanpa Gedung",
-      };
-    },
-  );
+  const pesanError =
+    kamarResult.error || tagihanResult.error
+      ? "Gagal mengambil data tagihan listrik dari Supabase."
+      : "";
 
   return (
     <ListrikClient
@@ -132,8 +110,7 @@ export default async function ListrikPage({
       tahun={tahun}
       tagihan={tagihan}
       tanggalHariIni={formatTanggalHariIni()}
-      periodeBelumBerjalan={belumBerjalan}
-      pesanError={error ? "Gagal mengambil data tagihan listrik dari Supabase." : ""}
+      pesanError={pesanError}
     />
   );
 }

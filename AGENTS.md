@@ -1,4 +1,4 @@
-﻿<!-- BEGIN:nextjs-agent-rules -->
+<!-- BEGIN:nextjs-agent-rules -->
 # This is NOT the Next.js you know
 
 This project uses Next.js 16. APIs, routing conventions, and generated docs may differ from older Next.js versions. Before changing Next.js-specific behavior, inspect the local docs under `node_modules/next/dist/docs/` and the current app files instead of relying on old assumptions.
@@ -22,7 +22,6 @@ What is each tenant's rent/sewa progress?
 Which tenants have paid electricity for a selected month?
 Which tenants have not paid electricity for a selected month?
 Which tenants are late after tanggal 5?
-Which future periods are not active yet?
 ```
 
 ## Hard Scope
@@ -89,6 +88,7 @@ lucide-react
 Available checks:
 
 ```bash
+npm run test
 npm run lint
 npm run build
 ```
@@ -254,10 +254,19 @@ kamar.foto_ktp_path
 Use:
 
 ```txt
-tagihan_listrik + kamar + gedung
+kamar + gedung as expected electricity rows
+tagihan_listrik as the paid-payment overlay
 ```
 
-Fields:
+Fields from occupied rooms:
+
+```txt
+kamar.nomor_kamar
+kamar.nama_penyewa
+gedung.nama
+```
+
+Fields from matching `Lunas` payment rows:
 
 ```txt
 tagihan_listrik.bulan
@@ -265,45 +274,50 @@ tagihan_listrik.tahun
 tagihan_listrik.status_bayar
 tagihan_listrik.metode_bayar
 tagihan_listrik.tanggal_bayar
-kamar.nomor_kamar
-kamar.nama_penyewa
-gedung.nama
 ```
 
 
 ## Database Semantics
 
-One `tagihan_listrik` row represents one room's electricity payment status for one month and one year.
+`kamar.status_kamar = 'Terisi'` is the source of truth for who is expected to pay electricity each month.
+
+`tagihan_listrik` is treated as a payment record table for electricity. A `tagihan_listrik` row with `status_bayar = 'Lunas'` means that room has paid for the selected month/year.
+
+If an occupied room has no `Lunas` row for the selected month/year, the dashboard treats that room as `Belum Bayar`.
 
 It is not:
 
 ```txt
-a payment transaction history table
 a payment gateway table
 a separate monthly table
 a WhatsApp message log
+a required monthly checklist of unpaid rows
 ```
 
 The intended query shape for Bulanan Listrik is:
 
 ```txt
+kamar
+  filter by status_kamar = 'Terisi'
+  join gedung through kamar.gedung_id = gedung.id
+
 tagihan_listrik
   filter by selected bulan and tahun
-  join kamar through tagihan_listrik.kamar_id = kamar.id
-  join gedung through kamar.gedung_id = gedung.id
+  filter by status_bayar = 'Lunas'
+  match paid rows to occupied kamar.id
 ```
 
-Expected current data shape:
+Electricity totals are derived as:
 
 ```txt
-18 rooms x 12 months x 5 years = 1080 tagihan_listrik rows
+Total Tagihan = occupied kamar rows
+Lunas = occupied kamar rows with a matching Lunas payment row
+Belum Bayar = occupied kamar rows without a matching Lunas payment row
 ```
 
-This is expected, not suspicious, when rows exist for 2026 through 2030.
+The dashboard must not generate missing `tagihan_listrik` rows on page load.
 
-Rows are generated outside the dashboard. The dashboard must not generate missing `tagihan_listrik` rows on page load.
-
-If rows are missing for a selected month/year, show a clear empty state or explain that the Supabase rows need to be prepared manually/admin-side.
+Existing `Belum Bayar` rows may remain in Supabase for old data, but Plan A display logic ignores them for totals. Missing `Lunas` rows already mean unpaid.
 
 Known database hygiene note:
 
@@ -324,21 +338,9 @@ Do not create a new table for every month. Each month is represented as rows ins
 
 ## Future Month Display Rule
 
-If the selected month/year is in the future compared with the current date, the dashboard should not show future rows as active unpaid data.
+Use the same Plan A derivation for any selected month/year, including future periods.
 
-For future periods, show:
-
-```txt
-Periode belum berjalan
-```
-
-or:
-
-```txt
-Belum ada data yang ditampilkan karena periode belum berjalan
-```
-
-Fetch and show existing rows for the selected month/year even if the period is in the future. Do not count future period rows as `Belum Bayar` or `Telat Bayar` until that period actually starts.
+Do not mask future rows with `Periode belum berjalan`. The Bulanan Listrik page should show occupied rooms from `kamar`, overlay matching `Lunas` payment rows from `tagihan_listrik`, and treat missing `Lunas` rows as `Belum Bayar`.
 
 ## Electricity Display Logic
 
@@ -352,9 +354,6 @@ Belum Bayar
 The dashboard may calculate display labels:
 
 ```txt
-If selected period is in the future:
-  show "Periode belum berjalan"
-
 If status_bayar = "Belum Bayar" and today is after tanggal 5 of the selected month:
   show "Telat Bayar"
 
@@ -421,7 +420,15 @@ session folders
 private production credentials
 ```
 
-Use only the existing frontend Supabase client in:
+Dashboard server reads should use the server-only Supabase admin client in:
+
+```txt
+lib/supabase-admin.ts
+```
+
+Do not expose the service-role key to browser/client code.
+
+Use the frontend Supabase client only for public-key client flows when explicitly needed:
 
 ```txt
 lib/supabase.ts
